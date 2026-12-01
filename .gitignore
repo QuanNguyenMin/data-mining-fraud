@@ -29,5 +29,9 @@ Thumbs.db
 *.joblib
 *.h5
 
+# Runtime artifacts required by the Streamlit app
+!reports/fraud_model.joblib
+!reports/preprocessing.joblib
+
 # ===== Kaggle credentials (TUYỆT ĐỐI không commit) =====
 kaggle.json
