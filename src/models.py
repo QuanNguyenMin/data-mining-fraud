@@ -382,22 +382,38 @@ def compare_models(
     models_dict: Dict[str, Any],
     X_test: pd.DataFrame,
     y_test: pd.Series,
-    threshold: Any = "youden"
+    threshold: Any = "youden",
+    validation_data: Optional[Tuple[pd.DataFrame, pd.Series]] = None
 ) -> pd.DataFrame:
     """
     So sánh toàn bộ các mô hình trên tập Test theo các chỉ số:
     PR-AUC, ROC-AUC, F1-score, Precision, Recall, Accuracy.
     Hỗ trợ threshold='youden' để áp dụng ngưỡng tối ưu Youden's J Statistic cho từng mô hình.
+
+    Khi dùng threshold='youden', ``validation_data`` là bắt buộc. Threshold phải
+    được học trên validation và chỉ áp dụng một lần trên test để tránh data leakage.
     
     Trả về DataFrame sắp xếp theo PR-AUC giảm dần.
     """
     results = []
     print(f"\n[models.py] === BẢNG ĐÁNH GIÁ VÀ SO SÁNH CÁC MÔ HÌNH (Ngưỡng = {threshold}) ===")
 
+    if threshold == "youden" and validation_data is None:
+        raise ValueError(
+            "threshold='youden' yêu cầu validation_data=(X_val, y_val). "
+            "Không được tối ưu threshold trực tiếp trên test set."
+        )
+
+    X_val, y_val = validation_data if validation_data is not None else (None, None)
+
     for name, model in models_dict.items():
         try:
             y_pred_proba = predict_fraud_probabilities(model, X_test)
-            metrics = evaluate_predictions(y_test, y_pred_proba, threshold=threshold)
+            model_threshold = threshold
+            if threshold == "youden":
+                y_val_proba = predict_fraud_probabilities(model, X_val)
+                model_threshold, _ = find_youden_threshold(y_val, y_val_proba)
+            metrics = evaluate_predictions(y_test, y_pred_proba, threshold=model_threshold)
             metrics["Model"] = name
             results.append(metrics)
         except Exception as e:
@@ -583,7 +599,13 @@ if __name__ == "__main__":
         "Isolation Forest": iso_model
     }
 
-    comparison = compare_models(models, X_te, y_te, threshold="youden")
+    comparison = compare_models(
+        models,
+        X_te,
+        y_te,
+        threshold="youden",
+        validation_data=(X_va, y_va),
+    )
     print("\nKết quả so sánh các mô hình trên dữ liệu thật (Ngưỡng Youden's J):")
     print(comparison)
 
