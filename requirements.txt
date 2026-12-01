@@ -8,3 +8,4 @@ matplotlib
 seaborn
 shap
 jupyter
+streamlit

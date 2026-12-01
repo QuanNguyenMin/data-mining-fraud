@@ -60,9 +60,16 @@ def preprocess_raw(
     """Apply the same transformations used during model training."""
     result = _ensure_raw_columns(data, preprocessing_artifact)
 
-    # Preserve missingness signals before imputation.
-    for column in preprocessing_artifact["meaningful_cols"]:
-        result[f"{column}_is_missing"] = result[column].isna().astype(int)
+    # Preserve missingness signals before imputation. Build them in one frame
+    # to avoid pandas fragmentation when there are many signal columns.
+    missing_flags = pd.DataFrame(
+        {
+            f"{column}_is_missing": result[column].isna().astype(int)
+            for column in preprocessing_artifact["meaningful_cols"]
+        },
+        index=result.index,
+    )
+    result = pd.concat([result, missing_flags], axis=1)
 
     result = result.drop(
         columns=preprocessing_artifact["noise_cols"],
@@ -80,6 +87,8 @@ def preprocess_raw(
 
     impute_apply(result, preprocessing_artifact["impute_values"], numeric_cols, categorical_cols)
     encode_apply(result, preprocessing_artifact["encoders"], categorical_cols)
+    # Defragment before feature engineering, which adds three derived columns.
+    result = result.copy()
     feature_engineering_apply(result, preprocessing_artifact["card_freq"])
 
     feature_names = preprocessing_artifact["feature_names"]
